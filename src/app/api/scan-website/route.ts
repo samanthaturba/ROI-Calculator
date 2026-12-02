@@ -1,6 +1,148 @@
 import { NextRequest, NextResponse } from "next/server";
 
-export const maxDuration = 30;
+export const maxDuration = 45;
+
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+  Accept:
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+  "Cache-Control": "no-cache",
+  "Sec-Fetch-Dest": "document",
+  "Sec-Fetch-Mode": "navigate",
+  "Sec-Fetch-Site": "none",
+};
+
+function isCloudflareChallenge(html: string): boolean {
+  return (
+    html.includes("Just a moment...") &&
+    (html.includes("challenge-platform") || html.includes("cf_chl"))
+  );
+}
+
+function isUsableHtml(html: string): boolean {
+  if (isCloudflareChallenge(html)) return false;
+  const stripped = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return stripped.length > 200;
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<header[\s\S]*?<\/header>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z]+;/gi, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function extractMeta(html: string): { title: string; metaDescription: string } {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch
+    ? titleMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()
+    : "";
+  const descMatch =
+    html.match(
+      /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i
+    ) ||
+    html.match(
+      /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i
+    );
+  const metaDescription = descMatch ? descMatch[1].trim() : "";
+  return { title, metaDescription };
+}
+
+async function fetchDirect(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      headers: BROWSER_HEADERS,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    return isUsableHtml(html) ? html : null;
+  } catch {
+    return null;
+  }
+}
+
+function isJunkContent(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    lower.includes("just a moment") ||
+    lower.includes("checking your browser") ||
+    lower.includes("enable javascript and cookies") ||
+    lower.includes("returned error 403") ||
+    lower.includes("authenticationrequirederror") ||
+    lower.includes("has not archived that url")
+  );
+}
+
+async function fetchViaJina(url: string): Promise<string | null> {
+  const jinaKey = process.env.JINA_API_KEY;
+  if (!jinaKey) return null; // unauthenticated Jina is unreliable — skip it
+  const headers: Record<string, string> = {
+    Accept: "text/plain",
+    "User-Agent": "Mozilla/5.0 (compatible; CogentROI/1.0)",
+    Authorization: `Bearer ${jinaKey}`,
+  };
+
+  try {
+    const res = await fetch(`https://r.jina.ai/${url}`, {
+      headers,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (text.length < 200 || isJunkContent(text)) return null;
+    return `<html><body>${text}</body></html>`;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchSubpages(baseUrl: string): Promise<string | null> {
+  const u = new URL(baseUrl);
+  const candidates = ["/about", "/services", "/about-us", "/our-services"];
+  for (const path of candidates) {
+    const subUrl = `${u.origin}${path}`;
+    const html = await fetchDirect(subUrl);
+    if (html) return html;
+  }
+  return null;
+}
+
+async function fetchViaWaybackMachine(url: string): Promise<string | null> {
+  try {
+    const wmUrl = `https://web.archive.org/web/2024/${url}`;
+    const res = await fetch(wmUrl, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; CogentROI/1.0)" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    let html = await res.text();
+    if (html.includes("has not archived that URL")) return null;
+    // Strip Wayback Machine toolbar injection
+    html = html.replace(
+      /<!-- BEGIN WAYBACK TOOLBAR INSERT -->[\s\S]*?<!-- END WAYBACK TOOLBAR INSERT -->/gi,
+      ""
+    );
+    if (!isUsableHtml(html)) return null;
+    return html;
+  } catch {
+    return null;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,96 +153,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "URL is required." }, { status: 400 });
     }
 
-    // Normalise — add https:// if missing
     const url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
 
-    let html: string;
-    let usedJina = false;
+    let html: string | null = null;
 
-    // ── Attempt 1: direct fetch with browser-like headers ──────────────────
-    try {
-      const response = await fetch(url, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9",
-          "Cache-Control": "no-cache",
-          "Sec-Fetch-Dest": "document",
-          "Sec-Fetch-Mode": "navigate",
-          "Sec-Fetch-Site": "none",
-        },
-        signal: AbortSignal.timeout(10000),
-      });
-
-      if (response.ok) {
-        html = await response.text();
-      } else {
-        // Non-2xx — fall through to Jina
-        throw new Error(`HTTP ${response.status}`);
-      }
-    } catch {
-      // ── Attempt 2: Jina AI reader (bypasses bot-detection on most sites) ──
-      // r.jina.ai converts any URL to clean readable text — no API key needed.
-      try {
-        const jinaUrl = `https://r.jina.ai/${url}`;
-        const jinaRes = await fetch(jinaUrl, {
-          headers: {
-            Accept: "text/plain",
-            "User-Agent": "Mozilla/5.0 (compatible; CogentROI/1.0)",
-          },
-          signal: AbortSignal.timeout(20000),
-        });
-
-        if (!jinaRes.ok) {
-          return NextResponse.json(
-            { error: `Could not reach that site. The page may be private or require login.` },
-            { status: 400 }
-          );
-        }
-
-        // Jina returns clean text/markdown — treat it as the body directly
-        const jinaText = await jinaRes.text();
-        // Wrap in a fake HTML shell so the stripping logic below still works cleanly
-        html = `<html><body>${jinaText}</body></html>`;
-        usedJina = true;
-      } catch {
-        return NextResponse.json(
-          { error: "Could not reach that site. Make sure the URL is correct and the site is publicly accessible." },
-          { status: 400 }
-        );
-      }
+    // Round 1: direct fetch + Jina in parallel (fast path)
+    {
+      const [directResult, jinaResult] = await Promise.all([
+        fetchDirect(url),
+        fetchViaJina(url),
+      ]);
+      html = directResult || jinaResult;
     }
 
-    void usedJina; // used for debugging if needed
+    // Round 2: try common subpages directly
+    if (!html) {
+      html = await fetchSubpages(url);
+    }
 
-    // ── Strip boilerplate ───────────────────────────────────────────────────────
-    // Remove scripts, styles, nav/footer boilerplate
-    const stripped = html
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<nav[\s\S]*?<\/nav>/gi, " ")
-      .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
-      .replace(/<header[\s\S]*?<\/header>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&[a-z]+;/gi, " ")
-      .replace(/\s{2,}/g, " ")
-      .trim();
+    // Round 3: Wayback Machine cached version (slightly dated but bypasses all bot detection)
+    if (!html) {
+      html = await fetchViaWaybackMachine(url);
+    }
 
-    // Extract title
-    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-    const title = titleMatch
-      ? titleMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim()
-      : "";
+    if (!html) {
+      return NextResponse.json(
+        {
+          error:
+            "Could not read that site — it may block automated access. Try pasting text from their services or about page instead.",
+        },
+        { status: 400 }
+      );
+    }
 
-    // Extract meta description
-    const descMatch =
-      html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
-      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
-    const metaDescription = descMatch ? descMatch[1].trim() : "";
+    const stripped = stripHtml(html);
+    const { title, metaDescription } = extractMeta(html);
 
-    // Prioritise title + meta desc + first 8K of body text for detection
     const combinedText = [title, metaDescription, stripped]
       .filter(Boolean)
       .join(" ")

@@ -450,7 +450,7 @@ function SinglePlatformResults({
   const gpRoas = gp !== null && result.totalSpend > 0 ? gp / result.totalSpend : null;
 
   const serviceNames = result.serviceResults.map((sr) => sr.serviceName);
-  const { volumes: searchVolumes, loading: volumesLoading } = useSearchVolumes(industryName, serviceNames);
+  const { volumes: searchVolumes, loading: volumesLoading, source: volumeSource } = useSearchVolumes(industryName, serviceNames);
 
   return (
     <>
@@ -494,42 +494,70 @@ function SinglePlatformResults({
         </div>
       )}
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
-        <div className="bg-cogent-ivory rounded-lg p-4 border border-gray-100">
-          <div className="text-xs text-cogent-neutral uppercase tracking-wide">Ad Spend</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
+      {/* Revenue hero — the number AMs show clients */}
+      <div className="mb-5 p-5 rounded-xl bg-gradient-to-r from-cogent-navy to-cogent-navy-dark text-white shadow-md">
+        <div className="flex items-end justify-between gap-4 flex-wrap">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-cogent-sage-light mb-1">Estimated Monthly Revenue</div>
+            <div className="text-4xl font-extrabold tracking-tight">
+              ~{formatCurrency(revenue)}
+              <span className="text-lg font-medium text-white/60 ml-1">/mo</span>
+            </div>
+            {showRange && (
+              <div className="text-sm text-white/70 mt-1">
+                Range: {formatCurrency(conservativeRevenue)} – {formatCurrency(optimisticRevenue)}
+              </div>
+            )}
+          </div>
+          <div className="flex gap-4 text-right">
+            <div>
+              <div className="text-2xl font-bold">~{formatNumber(result.totalLeads)}</div>
+              <div className="text-xs text-white/60">Leads/mo</div>
+            </div>
+            <div>
+              <div className="text-2xl font-bold">~{isConservative ? jobs : formatNumber(jobs)}</div>
+              <div className="text-xs text-white/60">Jobs/mo @ {result.closeRate}%</div>
+            </div>
+            <div>
+              <div className="text-2xl font-bold">{formatCurrency(revenue * 12)}</div>
+              <div className="text-xs text-white/60">Annual</div>
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 pt-3 border-t border-white/15 flex items-center gap-6 text-xs text-white/60">
+          <span>Ad Spend: {formatCurrency(result.totalSpend)}/mo</span>
+          <span>Avg CPL: {formatCurrency(Math.round(result.weightedAvgCpl))}</span>
+          <span>ROAS: {roas > 0 ? `${roas.toFixed(1)}x` : "—"}</span>
+        </div>
+      </div>
+
+      {/* Detail cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="bg-cogent-ivory rounded-lg p-3 border border-gray-100">
+          <div className="text-[10px] text-cogent-neutral uppercase tracking-wide">Monthly Ad Spend</div>
+          <div className="text-lg font-bold text-cogent-navy-dark mt-0.5">
             {formatCurrency(result.totalSpend)}
           </div>
-          <div className="text-xs text-gray-400">/month</div>
         </div>
-        <div className="bg-cogent-ivory rounded-lg p-4 border border-gray-100">
-          <div className="text-xs text-cogent-neutral uppercase tracking-wide">Est. Avg CPL</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
+        <div className="bg-cogent-ivory rounded-lg p-3 border border-gray-100">
+          <div className="text-[10px] text-cogent-neutral uppercase tracking-wide">Avg Cost per Lead</div>
+          <div className="text-lg font-bold text-cogent-navy-dark mt-0.5">
             {formatCurrency(Math.round(result.weightedAvgCpl))}
           </div>
-          <div className="text-xs text-gray-400">weighted avg</div>
         </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.1)" }}>
-          <div className="text-xs text-cogent-navy uppercase tracking-wide">Est. Leads/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy mt-1">
+        <div className="rounded-lg p-3 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.1)" }}>
+          <div className="text-[10px] text-cogent-navy uppercase tracking-wide">Leads per Month</div>
+          <div className="text-lg font-bold text-cogent-navy mt-0.5">
             ~{formatNumber(result.totalLeads)}
           </div>
-          <div className="text-xs text-gray-400 mt-0.5">form fills &amp; calls</div>
         </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.15)" }}>
-          <div className="text-xs text-cogent-navy uppercase tracking-wide">Est. Jobs/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy mt-1">
+        <div className="rounded-lg p-3 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.15)" }}>
+          <div className="text-[10px] text-cogent-navy uppercase tracking-wide">Jobs per Month</div>
+          <div className="text-lg font-bold text-cogent-navy mt-0.5">
             ~{isConservative ? jobs : formatNumber(jobs)}
           </div>
-          <div className="text-xs text-gray-400">
+          <div className="text-[10px] text-gray-400">
             at {result.closeRate}% close rate
-          </div>
-        </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/50" style={{ background: "rgba(188, 194, 106, 0.22)" }}>
-          <div className="text-xs font-medium text-cogent-navy uppercase tracking-wide">Est. Revenue/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
-            ~{formatCurrency(revenue)}
           </div>
         </div>
       </div>
@@ -707,8 +735,15 @@ function SinglePlatformResults({
             {(Object.keys(searchVolumes).length > 0 || volumesLoading) && (
               <div className="mt-4 pt-3 border-t border-gray-100">
                 <div className="flex items-center gap-2 mb-2">
-                  <h4 className="text-xs font-semibold text-cogent-navy uppercase tracking-wider">Est. Monthly Search Volume</h4>
-                  <span className="text-[10px] text-gray-400 italic">(AI-estimated, US national)</span>
+                  <h4 className="text-xs font-semibold text-cogent-navy uppercase tracking-wider">Monthly Search Volume</h4>
+                  {volumeSource === "google_ads" ? (
+                    <span className="text-[10px] text-green-600 font-medium flex items-center gap-0.5">
+                      <svg className="w-3 h-3" viewBox="0 0 16 16" fill="currentColor"><path d="M8 16A8 8 0 108 0a8 8 0 000 16zm3.78-9.72a.75.75 0 00-1.06-1.06L7 8.94 5.28 7.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25z"/></svg>
+                      Google Ads data
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-gray-400 italic">(AI-estimated, US national)</span>
+                  )}
                   {volumesLoading && <span className="text-[10px] text-blue-500 animate-pulse">loading...</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -989,42 +1024,65 @@ export default function Results({
         </div>
       )}
 
-      {/* Combined Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
-        <div className="bg-cogent-ivory rounded-lg p-4 border border-gray-100">
-          <div className="text-xs text-cogent-neutral uppercase tracking-wide">Total Ad Spend</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
+      {/* Revenue hero — combined */}
+      <div className="mb-5 p-5 rounded-xl bg-gradient-to-r from-cogent-navy to-cogent-navy-dark text-white shadow-md">
+        <div className="flex items-end justify-between gap-4 flex-wrap">
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-cogent-sage-light mb-1">Combined Monthly Revenue</div>
+            <div className="text-4xl font-extrabold tracking-tight">
+              ~{formatCurrency(combinedRevenue)}
+              <span className="text-lg font-medium text-white/60 ml-1">/mo</span>
+            </div>
+          </div>
+          <div className="flex gap-4 text-right">
+            <div>
+              <div className="text-2xl font-bold">~{formatNumber(combinedLeads)}</div>
+              <div className="text-xs text-white/60">Leads/mo</div>
+            </div>
+            <div>
+              <div className="text-2xl font-bold">~{isConservative ? combinedJobs : formatNumber(combinedJobs)}</div>
+              <div className="text-xs text-white/60">Jobs/mo @ {combinedCloseRate}%</div>
+            </div>
+            <div>
+              <div className="text-2xl font-bold">{formatCurrency(combinedRevenue * 12)}</div>
+              <div className="text-xs text-white/60">Annual</div>
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 pt-3 border-t border-white/15 flex items-center gap-6 text-xs text-white/60">
+          <span>Ad Spend: {formatCurrency(combinedSpend)}/mo</span>
+          <span>Avg CPL: {formatCurrency(Math.round(combinedLeads > 0 ? combinedSpend / combinedLeads : 0))}</span>
+          <span>ROAS: {combinedRoas > 0 ? `${combinedRoas.toFixed(1)}x` : "—"}</span>
+        </div>
+      </div>
+
+      {/* Detail cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="bg-cogent-ivory rounded-lg p-3 border border-gray-100">
+          <div className="text-[10px] text-cogent-neutral uppercase tracking-wide">Total Ad Spend</div>
+          <div className="text-lg font-bold text-cogent-navy-dark mt-0.5">
             {formatCurrency(combinedSpend)}
           </div>
-          <div className="text-xs text-gray-400">/month combined</div>
         </div>
-        <div className="bg-cogent-ivory rounded-lg p-4 border border-gray-100">
-          <div className="text-xs text-cogent-neutral uppercase tracking-wide">Avg CPL</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
+        <div className="bg-cogent-ivory rounded-lg p-3 border border-gray-100">
+          <div className="text-[10px] text-cogent-neutral uppercase tracking-wide">Blended Avg CPL</div>
+          <div className="text-lg font-bold text-cogent-navy-dark mt-0.5">
             {formatCurrency(Math.round(combinedLeads > 0 ? combinedSpend / combinedLeads : 0))}
           </div>
-          <div className="text-xs text-gray-400">blended avg</div>
         </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.1)" }}>
-          <div className="text-xs text-cogent-navy uppercase tracking-wide">Est. Leads/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy mt-1">
+        <div className="rounded-lg p-3 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.1)" }}>
+          <div className="text-[10px] text-cogent-navy uppercase tracking-wide">Leads per Month</div>
+          <div className="text-lg font-bold text-cogent-navy mt-0.5">
             ~{formatNumber(combinedLeads)}
           </div>
-          <div className="text-xs text-gray-400 mt-0.5">all platforms</div>
         </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.15)" }}>
-          <div className="text-xs text-cogent-navy uppercase tracking-wide">Est. Jobs/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy mt-1">
+        <div className="rounded-lg p-3 border border-cogent-sage/30" style={{ background: "rgba(188, 194, 106, 0.15)" }}>
+          <div className="text-[10px] text-cogent-navy uppercase tracking-wide">Jobs per Month</div>
+          <div className="text-lg font-bold text-cogent-navy mt-0.5">
             ~{isConservative ? combinedJobs : formatNumber(combinedJobs)}
           </div>
-          <div className="text-xs text-gray-400">
+          <div className="text-[10px] text-gray-400">
             at {combinedCloseRate}% close rate
-          </div>
-        </div>
-        <div className="rounded-lg p-4 border border-cogent-sage/50" style={{ background: "rgba(188, 194, 106, 0.22)" }}>
-          <div className="text-xs font-medium text-cogent-navy uppercase tracking-wide">Est. Revenue/Mo</div>
-          <div className="text-xl font-bold text-cogent-navy-dark mt-1">
-            ~{formatCurrency(combinedRevenue)}
           </div>
         </div>
       </div>

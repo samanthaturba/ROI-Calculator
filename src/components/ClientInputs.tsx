@@ -66,6 +66,8 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
   // Manual paste fallback — shown when site can't be scanned or AI can't determine services
   const [showManualPaste, setShowManualPaste] = useState(false);
   const [manualPasteText, setManualPasteText] = useState("");
+  // Which fallback option is expanded: "paste" | "industry" | null
+  const [expandedFallback, setExpandedFallback] = useState<"paste" | "industry" | null>(null);
 
   const industries = industrySearch
     ? searchIndustries(industrySearch)
@@ -357,147 +359,44 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
   }
 
   return (
-    <section className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
-      <h2 className="text-lg font-semibold text-cogent-navy mb-4">Client Information</h2>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Client Name */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Client Name
-          </label>
+    <section className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+      {/* ══════════════════════════════════════════════════════════════════════
+          HERO: Website Scan — the primary entry point
+         ══════════════════════════════════════════════════════════════════════ */}
+      <div className="bg-gradient-to-br from-cogent-navy to-cogent-navy-dark px-6 py-5">
+        <h2 className="text-lg font-bold text-white mb-1">Scan Prospect Website</h2>
+        <p className="text-sm text-cogent-sage-light mb-4">
+          Enter their URL to auto-detect industry, services, and build a revenue projection
+        </p>
+        <div className="flex gap-2">
           <input
-            type="text"
-            value={value.clientName}
-            onChange={(e) => onChange({ ...value, clientName: e.target.value })}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-            placeholder="e.g. Smith Plumbing LLC"
-          />
-        </div>
-
-        {/* Industry Search + Select */}
-        <div ref={dropdownRef} className="relative">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Industry <span className="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            value={showDropdown ? industrySearch : selectedIndustryName || industrySearch}
-            onChange={(e) => {
-              setIndustrySearch(e.target.value);
-              setShowDropdown(true);
-              if (value.industryId) {
-                onChange({ ...value, industryId: "" });
+            type="url"
+            value={value.websiteUrl}
+            onChange={(e) => onChange({ ...value, websiteUrl: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && value.websiteUrl.trim()) {
+                setScanUrl(value.websiteUrl);
+                setShowScanInput(false);
+                if (passwordUnlocked) {
+                  handleDirectGenerate();
+                } else {
+                  handleScan();
+                }
               }
             }}
-            onFocus={() => setShowDropdown(true)}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-            placeholder="Search industry..."
+            className="flex-1 border-0 rounded-lg px-4 py-3 text-base bg-white/95 text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-cogent-sage focus:outline-none shadow-sm"
+            placeholder="https://prospectwebsite.com"
           />
-          {showDropdown && (
-            <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
-              {industries.length === 0 ? (
-                <div className="px-3 py-2 text-sm text-gray-500">
-                  No matching industries found.{" "}
-                  <button
-                    className="text-cogent-navy underline"
-                    onClick={() => {
-                      onChange({ ...value, industryId: "other" });
-                      setIndustrySearch("");
-                      setShowDropdown(false);
-                    }}
-                  >
-                    Select &quot;Other - Manual Input&quot;
-                  </button>
-                </div>
-              ) : (
-                industries.map((ind) => (
-                  <button
-                    key={ind.id}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-cogent-ivory focus:bg-cogent-ivory"
-                    onClick={() => {
-                      onChange({ ...value, industryId: ind.id });
-                      setIndustrySearch("");
-                      setShowDropdown(false);
-                    }}
-                  >
-                    {ind.name}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-          {!value.industryId && !showDropdown && (
-            <p className="mt-1 text-xs text-cogent-neutral">
-              Don&apos;t see your industry? Use AI below or select &quot;Other - Manual Input&quot;.
-            </p>
-          )}
-        </div>
-
-        {/* Website URL */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Website URL <span className="text-gray-400">(optional)</span>
-          </label>
-          <div className="flex gap-2">
-            <input
-              type="url"
-              value={value.websiteUrl}
-              onChange={(e) => onChange({ ...value, websiteUrl: e.target.value })}
-              className="flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-              placeholder="https://example.com"
-            />
-            {/* Scan button — shows when URL is present */}
-            {value.websiteUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  setScanUrl(value.websiteUrl);
-                  setShowScanInput(false);
-                  handleScan();
-                }}
-                disabled={scanning}
-                className="px-3 py-2 bg-cogent-navy text-white text-xs font-medium rounded-md hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-                title="Scan this website to auto-detect industry and services"
-              >
-                {scanning ? "Scanning…" : "🔍 Scan Site"}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* GBP Description */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            GBP Categories / Description <span className="text-gray-400">(optional)</span>
-          </label>
-          <input
-            type="text"
-            value={value.gbpDescription}
-            onChange={(e) => onChange({ ...value, gbpDescription: e.target.value })}
-            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-            placeholder="e.g. Plumber, Water Heater Installation"
-          />
-        </div>
-      </div>
-
-      {/* ── Generate AI Industry Profile bar ─────────────────────────────────── */}
-      <div className="mt-3 rounded-lg border border-cogent-navy/20 bg-cogent-navy/[0.03] overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <p className="text-sm font-semibold text-cogent-navy">✨ Generate AI Industry Profile</p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {value.websiteUrl
-                ? `Scans ${value.websiteUrl} and builds custom CPL, job values & platform ratings for this exact business.`
-                : "Add a website URL above — AI builds a custom industry profile in ~10 seconds."}
-            </p>
-          </div>
           {passwordUnlocked ? (
             <button
               type="button"
-              onClick={() => handleDirectGenerate()}
-              disabled={directGenerating}
-              className="shrink-0 flex items-center gap-2 px-4 py-2 bg-cogent-navy text-white text-sm font-semibold rounded-lg hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+              onClick={() => {
+                if (value.websiteUrl.trim()) {
+                  handleDirectGenerate();
+                }
+              }}
+              disabled={!value.websiteUrl.trim() || directGenerating}
+              className="shrink-0 flex items-center gap-2 px-5 py-3 bg-cogent-sage text-cogent-navy text-sm font-bold rounded-lg hover:bg-cogent-sage-light disabled:bg-white/20 disabled:text-white/40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shadow-sm"
             >
               {directGenerating ? (
                 <>
@@ -505,47 +404,78 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
                   </svg>
-                  Generating…
+                  Scanning…
                 </>
-              ) : "✨ Generate"}
+              ) : (
+                <>✨ Scan &amp; Analyze</>
+              )}
             </button>
           ) : (
-            <div className="flex items-center gap-2 shrink-0">
-              <input
-                type="password"
-                value={generatePassword}
-                onChange={(e) => setGeneratePassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && generatePassword) {
-                    setPasswordUnlocked(true);
-                    handleDirectGenerate();
-                  }
-                }}
-                placeholder="Password"
-                className="w-28 border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (generatePassword) {
-                    setPasswordUnlocked(true);
-                    handleDirectGenerate();
-                  }
-                }}
-                disabled={!generatePassword}
-                className="px-3 py-1.5 bg-cogent-navy text-white text-sm font-semibold rounded-lg hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-              >
-                ✨ Unlock
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (value.websiteUrl.trim()) {
+                  setScanUrl(value.websiteUrl);
+                  setShowScanInput(false);
+                  handleScan();
+                }
+              }}
+              disabled={!value.websiteUrl.trim() || scanning}
+              className="shrink-0 flex items-center gap-2 px-5 py-3 bg-cogent-sage text-cogent-navy text-sm font-bold rounded-lg hover:bg-cogent-sage-light disabled:bg-white/20 disabled:text-white/40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shadow-sm"
+            >
+              {scanning ? (
+                <>
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                  </svg>
+                  Scanning…
+                </>
+              ) : "Scan Site"}
+            </button>
           )}
         </div>
 
-        {/* Error + manual paste fallback */}
-        {directGenerateError && (
-          <div className="px-4 pb-4 border-t border-cogent-navy/10 mt-1">
-            <p className="text-xs text-red-600 mt-3">{directGenerateError}</p>
+        {/* Password unlock — compact, inline */}
+        {!passwordUnlocked && (
+          <div className="mt-3 flex items-center gap-2">
+            <span className="text-xs text-white/60">AI Profile:</span>
+            <input
+              type="password"
+              value={generatePassword}
+              onChange={(e) => setGeneratePassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && generatePassword) {
+                  setPasswordUnlocked(true);
+                  if (value.websiteUrl.trim()) handleDirectGenerate();
+                }
+              }}
+              placeholder="Enter password to unlock AI"
+              className="w-48 border-0 rounded-md px-3 py-1.5 text-xs bg-white/15 text-white placeholder-white/40 focus:ring-1 focus:ring-cogent-sage focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (generatePassword) {
+                  setPasswordUnlocked(true);
+                  if (value.websiteUrl.trim()) handleDirectGenerate();
+                }
+              }}
+              disabled={!generatePassword}
+              className="px-3 py-1.5 text-xs font-semibold rounded-md bg-white/15 text-white hover:bg-white/25 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            >
+              Unlock
+            </button>
+          </div>
+        )}
+      </div>
 
+      {/* ── Scan / AI errors ─────────────────────────────────────────────────── */}
+      {(scanError || directGenerateError) && (
+        <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
+          <span className="text-red-500 text-sm mt-0.5">⚠</span>
+          <div className="flex-1">
+            <p className="text-sm text-red-700">{scanError || directGenerateError}</p>
             {showManualPaste && (
               <div className="mt-3">
                 <p className="text-xs font-semibold text-gray-700 mb-1">
@@ -554,9 +484,9 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
                 <textarea
                   value={manualPasteText}
                   onChange={(e) => setManualPasteText(e.target.value)}
-                  rows={5}
+                  rows={4}
                   className="w-full border border-gray-300 rounded-md px-3 py-2 text-xs focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-                  placeholder="Copy and paste text from the client's website here. Service descriptions, about page, or homepage content works best..."
+                  placeholder="Copy and paste text from the client's website here…"
                 />
                 <div className="flex items-center gap-2 mt-2">
                   <button
@@ -569,7 +499,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
                   </button>
                   <button
                     type="button"
-                    onClick={() => { setShowManualPaste(false); setManualPasteText(""); setDirectGenerateError(""); }}
+                    onClick={() => { setShowManualPaste(false); setManualPasteText(""); setDirectGenerateError(""); setScanError(""); }}
                     className="text-xs text-gray-400 hover:text-gray-600"
                   >
                     Cancel
@@ -578,60 +508,10 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
               </div>
             )}
           </div>
-        )}
-      </div>
-
-      {/* ── Scan-from-URL panel (no URL yet) ─────────────────────────────────── */}
-      {!value.websiteUrl && (
-        <div className="mt-3">
-          {!showScanInput ? (
-            <button
-              type="button"
-              onClick={() => setShowScanInput(true)}
-              className="text-xs text-cogent-navy hover:underline font-medium"
-            >
-              🔍 Don&apos;t know the industry? Scan from website URL
-            </button>
-          ) : (
-            <div className="flex gap-2 items-center mt-1">
-              <input
-                type="url"
-                value={scanUrl}
-                onChange={(e) => setScanUrl(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleScan()}
-                placeholder="https://clientwebsite.com"
-                autoFocus
-                className="flex-1 border border-cogent-navy/40 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-              />
-              <button
-                type="button"
-                onClick={handleScan}
-                disabled={!scanUrl.trim() || scanning}
-                className="px-4 py-2 bg-cogent-navy text-white text-sm font-medium rounded-md hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-              >
-                {scanning ? "Scanning…" : "Scan"}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setShowScanInput(false); setScanUrl(""); setScanError(""); }}
-                className="text-xs text-gray-400 hover:text-gray-600"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Scan error ────────────────────────────────────────────────────────── */}
-      {scanError && (
-        <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
-          <span className="text-red-500 text-sm mt-0.5">⚠</span>
-          <p className="text-sm text-red-700">{scanError}</p>
           <button
             type="button"
-            onClick={() => setScanError("")}
-            className="ml-auto text-red-400 hover:text-red-600 text-xs"
+            onClick={() => { setScanError(""); setDirectGenerateError(""); setShowManualPaste(false); }}
+            className="text-red-400 hover:text-red-600 text-xs shrink-0"
           >
             ✕
           </button>
@@ -640,9 +520,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
 
       {/* ── Scan result confirmation banner ──────────────────────────────────── */}
       {scanResult && !generatedIndustry && (
-        <div className="mt-4 rounded-lg overflow-hidden border border-cogent-sage/40">
-
-          {/* Header */}
+        <div className="mx-6 mt-4 rounded-lg overflow-hidden border border-cogent-sage/40">
           <div className="flex items-start justify-between gap-2 p-4 bg-cogent-sage/10">
             <div>
               <p className="text-sm font-semibold text-cogent-navy">
@@ -661,7 +539,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
             </button>
           </div>
 
-          {/* ── AI Generate (always shown, prominent when no matches) ── */}
+          {/* AI Generate (always shown, prominent when no matches) */}
           <div className={`p-4 ${scanResult.topMatches.length === 0 ? "bg-cogent-navy/5" : "bg-white border-t border-cogent-sage/30"}`}>
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -669,7 +547,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
                   ✨ Generate a custom AI industry profile
                 </p>
                 <p className="text-xs text-cogent-neutral mt-0.5">
-                  AI reads this site and builds services, CPL ranges, job values, and platform ratings specific to this business. ~10 seconds.
+                  AI reads this site and builds services, CPL ranges, job values, and platform ratings. ~10 seconds.
                 </p>
               </div>
               {passwordUnlocked ? (
@@ -690,7 +568,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
                   ) : "✨ Generate Profile"}
                 </button>
               ) : (
-                <p className="text-xs text-gray-400 italic shrink-0">Enter password above to unlock</p>
+                <p className="text-xs text-gray-400 italic shrink-0">Enter password above to unlock AI</p>
               )}
             </div>
             {generateError && (
@@ -698,7 +576,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
             )}
           </div>
 
-          {/* ── Keyword match suggestions (shown when available) ── */}
+          {/* Keyword match suggestions */}
           {scanResult.topMatches.length > 0 && (
             <div className="p-4 pt-0 bg-white space-y-2">
               <p className="text-xs text-cogent-neutral mb-2">Or pick from keyword-matched industries:</p>
@@ -743,7 +621,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
 
       {/* ── AI-generated industry preview ─────────────────────────────────────── */}
       {generatedIndustry && (
-        <div className="mt-4 p-4 bg-cogent-navy/5 border-2 border-cogent-navy/20 rounded-lg">
+        <div className="mx-6 mt-4 p-4 bg-cogent-navy/5 border-2 border-cogent-navy/20 rounded-lg">
           <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -767,7 +645,6 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
             </button>
           </div>
 
-          {/* Service preview */}
           <div className="mb-3 space-y-1">
             {generatedIndustry.services.slice(0, 5).map((svc) => (
               <div key={svc.serviceName} className="flex items-center justify-between text-xs bg-white rounded px-2.5 py-1.5 border border-gray-100">
@@ -790,7 +667,7 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
               onClick={applyGeneratedIndustry}
               className="flex-1 py-2 bg-cogent-navy text-white text-sm font-semibold rounded-lg hover:bg-cogent-navy-dark transition-colors"
             >
-              ✅ Apply This Profile to Calculator
+              Apply This Profile to Calculator
             </button>
             <button
               type="button"
@@ -808,139 +685,281 @@ export default function ClientInputs({ value, onChange, onTextExtract, onWebsite
         </div>
       )}
 
-      {/* Secondary Industries — shown once a primary industry is selected */}
-      {value.industryId && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-gray-600">Industries:</span>
+      {/* ══════════════════════════════════════════════════════════════════════
+          FALLBACKS: Paste Text or Select Industry
+         ══════════════════════════════════════════════════════════════════════ */}
+      <div className="px-6 py-4">
+        {/* Divider with "or" */}
+        <div className="flex items-center gap-3 mb-4">
+          <div className="flex-1 h-px bg-gray-200" />
+          <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">or identify the prospect another way</span>
+          <div className="flex-1 h-px bg-gray-200" />
+        </div>
 
-          {/* Primary industry chip (non-removable) */}
-          <span className="text-xs bg-cogent-navy text-white px-2.5 py-1 rounded-full font-medium">
-            {selectedIndustryName}
-          </span>
+        {/* Fallback option buttons */}
+        <div className="flex gap-3 mb-4">
+          <button
+            type="button"
+            onClick={() => setExpandedFallback(expandedFallback === "paste" ? null : "paste")}
+            className={`flex-1 p-3 rounded-lg border-2 text-left transition-all ${
+              expandedFallback === "paste"
+                ? "border-cogent-navy bg-cogent-navy/5"
+                : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+            }`}
+          >
+            <p className="text-sm font-semibold text-cogent-navy">Paste Website Text</p>
+            <p className="text-xs text-gray-500 mt-0.5">Copy text from their services or about page</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpandedFallback(expandedFallback === "industry" ? null : "industry")}
+            className={`flex-1 p-3 rounded-lg border-2 text-left transition-all ${
+              expandedFallback === "industry"
+                ? "border-cogent-navy bg-cogent-navy/5"
+                : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
+            }`}
+          >
+            <p className="text-sm font-semibold text-cogent-navy">Select Industry</p>
+            <p className="text-xs text-gray-500 mt-0.5">Choose from 90+ industry benchmarks</p>
+          </button>
+        </div>
 
-          {/* Secondary industry chips */}
-          {secondaryIndustries.map((ind) => (
-            <span
-              key={ind.id}
-              className="flex items-center gap-1 text-xs bg-cogent-sage/20 text-cogent-navy border border-cogent-sage/40 px-2.5 py-1 rounded-full font-medium"
-            >
-              {ind.name}
+        {/* Paste text panel */}
+        {expandedFallback === "paste" && (
+          <div className="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Paste website text or service descriptions
+            </label>
+            <textarea
+              value={pastedText}
+              onChange={(e) => setPastedText(e.target.value)}
+              rows={4}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
+              placeholder="Paste homepage text, service page content, or business description here..."
+              autoFocus
+            />
+            {!value.industryId && (
+              <p className="mt-2 text-xs text-amber-600">
+                Also select an industry below to match services against benchmarks.
+              </p>
+            )}
+            <div className="flex gap-2 mt-2">
               <button
-                type="button"
-                onClick={() => removeSecondaryIndustry(ind.id)}
-                className="text-cogent-neutral hover:text-red-500 leading-none ml-0.5"
-                title="Remove industry"
+                onClick={handleExtract}
+                disabled={!pastedText.trim() && !value.gbpDescription.trim()}
+                className="px-4 py-2 bg-cogent-navy text-white text-sm font-medium rounded-md hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
               >
-                ×
+                Detect Services from Text
               </button>
-            </span>
-          ))}
+              {passwordUnlocked && pastedText.trim() && (
+                <button
+                  type="button"
+                  onClick={handleGenerateFromPaste}
+                  disabled={directGenerating}
+                  className="px-4 py-2 bg-cogent-navy/80 text-white text-sm font-medium rounded-md hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+                >
+                  {directGenerating ? "Generating…" : "✨ AI Generate from Text"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
-          {/* Add secondary industry picker */}
-          {!showSecondaryPicker ? (
-            <button
-              type="button"
-              onClick={() => setShowSecondaryPicker(true)}
-              className="text-xs text-cogent-navy hover:underline font-medium border border-dashed border-cogent-navy/40 px-2.5 py-1 rounded-full"
-            >
-              + Add industry
-            </button>
-          ) : (
-            <div ref={secondaryDropdownRef} className="relative inline-block">
+        {/* Industry select panel */}
+        {expandedFallback === "industry" && (
+          <div className="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <div ref={dropdownRef} className="relative">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Search and select industry
+              </label>
               <input
                 type="text"
-                value={secSearch}
-                onChange={(e) => setSecSearch(e.target.value)}
-                placeholder="Search industry..."
+                value={showDropdown ? industrySearch : selectedIndustryName || industrySearch}
+                onChange={(e) => {
+                  setIndustrySearch(e.target.value);
+                  setShowDropdown(true);
+                  if (value.industryId) {
+                    onChange({ ...value, industryId: "" });
+                  }
+                }}
+                onFocus={() => setShowDropdown(true)}
                 autoFocus
-                className="border border-cogent-navy/50 rounded-full px-3 py-1 text-xs w-48 focus:ring-1 focus:ring-cogent-navy focus:outline-none"
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
+                placeholder="Type to search industries…"
               />
-              <div className="absolute z-30 left-0 mt-1 w-64 bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                {(secSearch ? searchIndustries(secSearch) : getAllIndustriesWithAi())
-                  .filter(
-                    (i) =>
-                      i.id !== value.industryId &&
-                      !(value.secondaryIndustryIds ?? []).includes(i.id)
-                  )
-                  .map((ind) => (
-                    <button
-                      key={ind.id}
-                      type="button"
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-cogent-ivory focus:bg-cogent-ivory"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        addSecondaryIndustry(ind.id);
-                      }}
-                    >
-                      {ind.name}
-                    </button>
-                  ))}
-              </div>
+              {showDropdown && (
+                <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                  {industries.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-gray-500">
+                      No matching industries found.{" "}
+                      <button
+                        className="text-cogent-navy underline"
+                        onClick={() => {
+                          onChange({ ...value, industryId: "other" });
+                          setIndustrySearch("");
+                          setShowDropdown(false);
+                        }}
+                      >
+                        Select &quot;Other - Manual Input&quot;
+                      </button>
+                    </div>
+                  ) : (
+                    industries.map((ind) => (
+                      <button
+                        key={ind.id}
+                        className="w-full text-left px-3 py-2 text-sm hover:bg-cogent-ivory focus:bg-cogent-ivory"
+                        onClick={() => {
+                          onChange({ ...value, industryId: ind.id });
+                          setIndustrySearch("");
+                          setShowDropdown(false);
+                        }}
+                      >
+                        {ind.name}
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
-          )}
+          </div>
+        )}
 
-          {secondaryIndustries.length > 0 && (
-            <span className="text-xs text-cogent-neutral">
-              — services from all industries merged into service list
+        {/* Selected industry badge — always visible when an industry is set */}
+        {value.industryId && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-gray-600">Industry:</span>
+            <span className="text-xs bg-cogent-navy text-white px-2.5 py-1 rounded-full font-medium">
+              {selectedIndustryName}
             </span>
-          )}
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => {
+                onChange({ ...value, industryId: "" });
+                setExpandedFallback("industry");
+              }}
+              className="text-xs text-cogent-navy hover:underline"
+            >
+              Change
+            </button>
 
-      {/* Ecommerce Toggle */}
-      <div className="mt-4 flex items-start gap-3 p-3 rounded-lg border border-gray-200 bg-gray-50">
-        <div className="flex items-center h-5 mt-0.5">
-          <input
-            type="checkbox"
-            id="isEcommerce"
-            checked={value.isEcommerce ?? false}
-            onChange={(e) => onChange({ ...value, isEcommerce: e.target.checked })}
-            className="h-4 w-4 text-cogent-navy rounded border-gray-300 focus:ring-cogent-navy"
-          />
-        </div>
-        <div className="flex-1">
-          <label htmlFor="isEcommerce" className="text-sm font-medium text-gray-700 cursor-pointer">
-            Does this client sell products online (ecommerce)?
-          </label>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Required for Google Shopping / Google Merchant Center campaigns. Ecommerce ad management involves significantly more setup, feed management, and ongoing optimization than standard lead-gen.
-          </p>
+            {/* Secondary industry chips */}
+            {secondaryIndustries.map((ind) => (
+              <span
+                key={ind.id}
+                className="flex items-center gap-1 text-xs bg-cogent-sage/20 text-cogent-navy border border-cogent-sage/40 px-2.5 py-1 rounded-full font-medium"
+              >
+                {ind.name}
+                <button
+                  type="button"
+                  onClick={() => removeSecondaryIndustry(ind.id)}
+                  className="text-cogent-neutral hover:text-red-500 leading-none ml-0.5"
+                  title="Remove industry"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+
+            {/* Add secondary industry picker */}
+            {!showSecondaryPicker ? (
+              <button
+                type="button"
+                onClick={() => setShowSecondaryPicker(true)}
+                className="text-xs text-cogent-navy hover:underline font-medium border border-dashed border-cogent-navy/40 px-2.5 py-1 rounded-full"
+              >
+                + Add industry
+              </button>
+            ) : (
+              <div ref={secondaryDropdownRef} className="relative inline-block">
+                <input
+                  type="text"
+                  value={secSearch}
+                  onChange={(e) => setSecSearch(e.target.value)}
+                  placeholder="Search industry..."
+                  autoFocus
+                  className="border border-cogent-navy/50 rounded-full px-3 py-1 text-xs w-48 focus:ring-1 focus:ring-cogent-navy focus:outline-none"
+                />
+                <div className="absolute z-30 left-0 mt-1 w-64 bg-white border border-gray-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                  {(secSearch ? searchIndustries(secSearch) : getAllIndustriesWithAi())
+                    .filter(
+                      (i) =>
+                        i.id !== value.industryId &&
+                        !(value.secondaryIndustryIds ?? []).includes(i.id)
+                    )
+                    .map((ind) => (
+                      <button
+                        key={ind.id}
+                        type="button"
+                        className="w-full text-left px-3 py-2 text-sm hover:bg-cogent-ivory focus:bg-cogent-ivory"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          addSecondaryIndustry(ind.id);
+                        }}
+                      >
+                        {ind.name}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {secondaryIndustries.length > 0 && (
+              <span className="text-xs text-cogent-neutral">
+                — services from all industries merged into service list
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* ══════════════════════════════════════════════════════════════════════
+            CLIENT DETAILS: Name, GBP, Ecommerce
+           ══════════════════════════════════════════════════════════════════════ */}
+        <div className="border-t border-gray-200 pt-4 mt-2">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Client Details</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Client Name</label>
+              <input
+                type="text"
+                value={value.clientName}
+                onChange={(e) => onChange({ ...value, clientName: e.target.value })}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
+                placeholder="e.g. Smith Plumbing LLC"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                GBP Categories <span className="text-gray-400">(optional)</span>
+              </label>
+              <input
+                type="text"
+                value={value.gbpDescription}
+                onChange={(e) => onChange({ ...value, gbpDescription: e.target.value })}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
+                placeholder="e.g. Plumber, Water Heater Installation"
+              />
+            </div>
+            <div className="flex items-end">
+              <label className="flex items-center gap-2 cursor-pointer pb-2">
+                <input
+                  type="checkbox"
+                  checked={value.isEcommerce ?? false}
+                  onChange={(e) => onChange({ ...value, isEcommerce: e.target.checked })}
+                  className="h-4 w-4 text-cogent-navy rounded border-gray-300 focus:ring-cogent-navy"
+                />
+                <span className="text-sm text-gray-700">Ecommerce / Sells products online</span>
+              </label>
+            </div>
+          </div>
           {value.isEcommerce && (
             <div className="mt-2 flex items-start gap-2 p-2 bg-amber-50 border border-amber-200 rounded-md">
               <span className="text-amber-600 text-sm mt-0.5">⚠️</span>
               <p className="text-xs text-amber-800 font-medium">
-                Ecommerce campaigns require Google Merchant Center setup and management. This is considerably more labor-intensive than standard PPC — factor this into your management fee and client expectations.
+                Ecommerce campaigns require Google Merchant Center setup — considerably more labor-intensive than standard PPC. Factor this into management fees.
               </p>
             </div>
           )}
         </div>
-      </div>
-
-      {/* Paste Website / Service Text */}
-      <div className="mt-4">
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Paste website text or service descriptions{" "}
-          <span className="text-gray-400">(optional — helps detect services)</span>
-        </label>
-        <textarea
-          value={pastedText}
-          onChange={(e) => setPastedText(e.target.value)}
-          rows={3}
-          className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-2 focus:ring-cogent-navy focus:border-cogent-navy"
-          placeholder="Paste homepage text, service page content, or business description here..."
-        />
-        <button
-          onClick={handleExtract}
-          disabled={!pastedText.trim() && !value.gbpDescription.trim()}
-          className="mt-2 px-4 py-2 bg-cogent-navy text-white text-sm font-medium rounded-md hover:bg-cogent-navy-dark disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-        >
-          Detect Services from Text
-        </button>
-        {!value.industryId && (pastedText.trim() || value.gbpDescription.trim()) && (
-          <p className="mt-1 text-xs text-amber-600">
-            Select an industry first to match services against benchmarks.
-          </p>
-        )}
       </div>
     </section>
   );

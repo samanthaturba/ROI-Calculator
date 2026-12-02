@@ -17,7 +17,10 @@ export const metadata: Metadata = {
   title: "Ad ROI Calculator — Cogent Analytics",
   description: "Estimate Google Ads revenue potential by industry, service mix, cost per lead, and close rate.",
   verification: {
-    google: "k6Xyb-um6LdWDZ1iE7k1z4-QTKGgmMrzUwRs71fZFNk",
+    google: [
+      "k6Xyb-um6LdWDZ1iE7k1z4-QTKGgmMrzUwRs71fZFNk",
+      "F7esdOJQf0u-_KA-tEMFFo-OIj_DuyNgW5GhX3dVzks",
+    ],
   },
   openGraph: {
     title: "Ad ROI Calculator — Cogent Analytics",
