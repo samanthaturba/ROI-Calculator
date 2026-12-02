@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         destination: "https://cogent-prospect-analyzer.vercel.app/roi",
-        permanent: false,
+        permanent: true,
       },
     ];
   },
